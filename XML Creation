@@ -1,0 +1,212 @@
+import xml.etree.ElementTree as et
+from xml.dom import minidom
+import openpyxl as pxl
+import datetime as dt
+
+
+def pretify(elem):
+    # Convert the XML element into a formatted string for readable output.
+    rough_string = et.tostring(elem, 'utf-8')
+    reparsed = minidom.parseString(rough_string)
+    return reparsed.toprettyxml(indent=' ')
+
+
+def main_element():
+    # Create the base XML structure required for voucher import.
+    envelope = et.Element('ENVELOPE')
+
+    header = et.SubElement(envelope, 'HEADER')
+
+    version = et.SubElement(header, 'VERSION')
+    version.text = '1'
+
+    tallyrequest = et.SubElement(header, 'TALLYREQUEST')
+    tallyrequest.text = 'Import'
+
+    typ = et.SubElement(header, 'TYPE')
+    typ.text = 'DATA'
+
+    ids = et.SubElement(header, 'ID')
+    ids.text = 'Vouchers'
+
+    body = et.SubElement(envelope, 'BODY')
+    desc = et.SubElement(body, 'DESC')
+    data = et.SubElement(body, 'DATA')
+    tallymessage = et.SubElement(data, 'TALLYMESSAGE')
+
+    return envelope
+
+
+# Store today's date for use in the output file name.
+creationdate = str(dt.date.today())
+
+# Set the input and output file paths.
+# Replace these with your own file names or relative paths.
+input_filepath = "BankS.xlsx"
+xml_path = f"File_no_{creationdate}.xml"
+
+
+def Data(filepath, noOfRows):
+    # Open the workbook and select the worksheet named "Data".
+    workbook = pxl.load_workbook(filepath)
+    sheet = workbook["Data"]
+
+    # Define the expected column order in the worksheet.
+    data_format = ["Date", "Ledger", "Amount", "Narration", "Vtype", "Ttype"]
+    transaction_data = []
+
+    # Read rows starting from row 3 up to the specified last row.
+    for i in range(3, noOfRows + 1, 1):
+        voucher_data = {}
+
+        # Read the first 6 columns and map them to the required keys.
+        for j in range(1, 7, 1):
+            voucher_data[data_format[j - 1]] = sheet.cell(row=i, column=j).value
+
+        transaction_data.append(voucher_data)
+
+    # Convert date and amount values into the required string format.
+    for voucher in range(len(transaction_data)):
+        transaction_data[voucher]["Date"] = transaction_data[voucher]["Date"].strftime('%Y%m%d')
+        transaction_data[voucher]["Amount"] = str(transaction_data[voucher]["Amount"])
+
+    return transaction_data
+
+
+def Paymentcreation(voucherdata, bankname):
+    # Create one payment voucher entry.
+    v = et.Element('VOUCHER')
+
+    v_date = et.SubElement(v, 'DATE')
+    v_date.text = voucherdata["Date"]
+
+    v_narration = et.SubElement(v, 'NARRATION')
+    v_narration.text = voucherdata["Narration"]
+
+    v_type = et.SubElement(v, "VOUCHERTYPENAME")
+    v_type.text = voucherdata["Vtype"]
+
+    v_partyledgername = et.SubElement(v, "PARTYLEDGERNAME")
+    v_partyledgername.text = bankname
+
+    v_effectivedate = et.SubElement(v, 'EFFECTIVEDATE')
+    v_effectivedate.text = voucherdata["Date"]
+
+    # First ledger entry.
+    v_allledgerlist = et.SubElement(v, "ALLLEDGERENTRIES.LIST")
+
+    v_ledger = et.SubElement(v_allledgerlist, "LEDGERNAME")
+    v_ledger.text = voucherdata["Ledger"]
+
+    v_is_positive = et.SubElement(v_allledgerlist, "ISDEEMEDPOSITIVE")
+    v_is_positive.text = "Yes"
+
+    v_ledger_party = et.SubElement(v_allledgerlist, "ISPARTYLEDGER")
+    v_ledger_party.text = "No"
+
+    v_ledger_amount = et.SubElement(v_allledgerlist, "AMOUNT")
+    v_ledger_amount.text = "-" + voucherdata["Amount"]
+
+    # Second ledger entry.
+    v_allledgerlist_2 = et.SubElement(v, "ALLLEDGERENTRIES.LIST")
+
+    v_ledger_2 = et.SubElement(v_allledgerlist_2, "LEDGERNAME")
+    v_ledger_2.text = bankname
+
+    v_is_positive_2 = et.SubElement(v_allledgerlist_2, "ISDEEMEDPOSITIVE")
+    v_is_positive_2.text = "No"
+
+    v_ledger_party_2 = et.SubElement(v_allledgerlist_2, "ISPARTYLEDGER")
+    v_ledger_party_2.text = "Yes"
+
+    v_ledger_amount_2 = et.SubElement(v_allledgerlist_2, "AMOUNT")
+    v_ledger_amount_2.text = voucherdata["Amount"]
+
+    return v
+
+
+def Receiptscreation(voucherdata, bankname):
+    # Create one receipt voucher entry.
+    v = et.Element('VOUCHER')
+
+    v_date = et.SubElement(v, 'DATE')
+    v_date.text = voucherdata['Date']
+
+    v_narration = et.SubElement(v, 'NARRATION')
+    v_narration.text = voucherdata['Narration']
+
+    v_type = et.SubElement(v, 'VOUCHERTYPENAME')
+    v_type.text = voucherdata["Vtype"]
+
+    v_partyledgername = et.SubElement(v, "PARTYLEDGERNAME")
+    v_partyledgername.text = bankname
+
+    v_effectivedate = et.SubElement(v, "EFFECTIVEDATE")
+    v_effectivedate.text = voucherdata['Date']
+
+    # First ledger entry.
+    v_allledgerlist = et.SubElement(v, "ALLLEDGERENTRIES.LIST")
+
+    v_ledger_credit = et.SubElement(v_allledgerlist, "LEDGERNAME")
+    v_ledger_credit.text = voucherdata["Ledger"]
+
+    v_is_positive = et.SubElement(v_allledgerlist, "ISDEEMEDPOSITIVE")
+    v_is_positive.text = "No"
+
+    v_credit_party = et.SubElement(v_allledgerlist, "ISPARTYLEDGER")
+    v_credit_party.text = "No"
+
+    v_credit_amount = et.SubElement(v_allledgerlist, "AMOUNT")
+    v_credit_amount.text = voucherdata['Amount']
+
+    # Second ledger entry.
+    v_allledgerlist_2 = et.SubElement(v, "ALLLEDGERENTRIES.LIST")
+
+    v_ledger_debit = et.SubElement(v_allledgerlist_2, "LEDGERNAME")
+    v_ledger_debit.text = bankname
+
+    v_is_positive_2 = et.SubElement(v_allledgerlist_2, "ISDEEMEDPOSITIVE")
+    v_is_positive_2.text = "Yes"
+
+    v_debit_party = et.SubElement(v_allledgerlist_2, "ISPARTYLEDGER")
+    v_debit_party.text = "Yes"
+
+    v_debit_amount = et.SubElement(v_allledgerlist_2, "AMOUNT")
+    v_debit_amount.text = "-" + voucherdata['Amount']
+
+    return v
+
+
+def Entry(NoRows, BankName):
+    # Read the transaction data from Excel.
+    data = Data(filepath=input_filepath, noOfRows=NoRows)
+
+    # Create the root XML structure.
+    xml_element = main_element()
+
+    # Find the section where voucher entries will be added.
+    z = xml_element.find(".//TALLYMESSAGE")
+
+    # Create voucher XML based on transaction type.
+    for transaction in data:
+        if transaction['Ttype'] == "Credit":
+            voucher = Receiptscreation(transaction, BankName)
+            z.append(voucher)
+        elif transaction['Ttype'] == "Debit":
+            voucher = Paymentcreation(transaction, BankName)
+            z.append(voucher)
+        else:
+            print("The Transaction type entered has been not entered or is incorrectly entered")
+
+    # Write the formatted XML to the output file.
+    with open(xml_path, 'w') as f:
+        f.write(pretify(xml_element))
+
+    # Print the first and last records for quick verification.
+    print(data[0])
+    print(data[-1])
+
+
+if __name__ == "__main__":
+    # Run the export for the given number of rows and bank name.
+    Entry(61, 'AU Bank')
